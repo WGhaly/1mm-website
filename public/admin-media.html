@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IRC Media - Admin Panel</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+    <div class="admin-container">
+        <!-- Header -->
+        <header class="admin-header">
+            <div class="container">
+                <div class="header-top">
+                    <div>
+                        <h1>🎬 IRC EXPO Media</h1>
+                        <p id="welcomeText"></p>
+                    </div>
+                    <button id="logoutBtn" class="btn-logout">Logout</button>
+                </div>
+                <nav class="admin-nav">
+                    <a href="admin.html" class="admin-nav-link">Contact Requests</a>
+                    <a href="admin-media.html" class="admin-nav-link active">IRC Media</a>
+                </nav>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="admin-main">
+            <div class="container">
+                <div class="admin-stats">
+                    <div class="stat-card">
+                        <div class="stat-icon">📸</div>
+                        <div class="stat-info">
+                            <h3 id="totalMedia">0</h3>
+                            <p>Total Media Items</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="media-section">
+                    <div class="section-header">
+                        <h2>IRC EXPO Media Gallery</h2>
+                        <button id="addMediaBtn" class="btn btn-primary">
+                            <span>➕</span> Add Media
+                        </button>
+                    </div>
+                    
+                    <div id="mediaList" class="media-list">
+                        <p class="loading">Loading media...</p>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Media Form Modal -->
+    <div id="mediaModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="modalTitle">Add IRC Media</h2>
+                <span class="close">&times;</span>
+            </div>
+            <form id="mediaForm">
+                <input type="hidden" id="mediaId">
+                
+                <div class="form-group">
+                    <label for="mediaTitle">Title *</label>
+                    <input type="text" id="mediaTitle" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="mediaDescription">Description</label>
+                    <textarea id="mediaDescription" rows="3"></textarea>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="mediaType">Media Type *</label>
+                        <select id="mediaType" required>
+                            <option value="">Select type</option>
+                            <option value="image">Image</option>
+                            <option value="video">Video</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="mediaCategory">Category *</label>
+                        <select id="mediaCategory" required>
+                            <option value="">Select category</option>
+                            <option value="images">Images</option>
+                            <option value="videos">Videos</option>
+                            <option value="events">Events</option>
+                            <option value="highlights">Highlights</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="mediaUrl">Media URL</label>
+                    <input type="url" id="mediaUrl" placeholder="https://...">
+                </div>
+
+                <div class="form-group">
+                    <label for="mediaTags">Tags (comma separated)</label>
+                    <input type="text" id="mediaTags" placeholder="e.g., innovation, research, expo">
+                </div>
+
+                <div class="form-group">
+                    <label for="eventDate">Event Date</label>
+                    <input type="date" id="eventDate">
+                </div>
+
+                <div class="form-actions">
+                    <button type="button" class="btn btn-secondary" id="cancelBtn">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Media</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Check authentication before loading page
+        (async function() {
+            try {
+                const response = await fetch('/api/auth/check');
+                const data = await response.json();
+                
+                if (!data.authenticated) {
+                    window.location.href = '/login.html';
+                } else {
+                    document.getElementById('welcomeText').textContent = `Welcome, ${data.user.username}`;
+                }
+            } catch (error) {
+                console.error('Auth check error:', error);
+                window.location.href = '/login.html';
+            }
+        })();
+        
+        // Logout functionality
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('logoutBtn').addEventListener('click', async () => {
+                if (confirm('Are you sure you want to logout?')) {
+                    try {
+                        await fetch('/api/auth/logout', { method: 'POST' });
+                        window.location.href = '/login.html';
+                    } catch (error) {
+                        console.error('Logout error:', error);
+                        window.location.href = '/login.html';
+                    }
+                }
+            });
+            
+            loadMedia();
+        });
+    </script>
+    <script>
+        const modal = document.getElementById('mediaModal');
+        const addMediaBtn = document.getElementById('addMediaBtn');
+        const closeBtn = document.querySelector('.close');
+        const cancelBtn = document.getElementById('cancelBtn');
+        const mediaForm = document.getElementById('mediaForm');
+        let editingMediaId = null;
+
+        // Modal controls
+        addMediaBtn.addEventListener('click', () => {
+            openModal();
+        });
+
+        closeBtn.addEventListener('click', closeModal);
+        cancelBtn.addEventListener('click', closeModal);
+
+        window.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                closeModal();
+            }
+        });
+
+        function openModal(media = null) {
+            modal.style.display = 'block';
+            
+            if (media) {
+                // Edit mode
+                editingMediaId = media.id;
+                document.getElementById('modalTitle').textContent = 'Edit IRC Media';
+                document.getElementById('mediaId').value = media.id;
+                document.getElementById('mediaTitle').value = media.title;
+                document.getElementById('mediaDescription').value = media.description || '';
+                document.getElementById('mediaType').value = media.media_type;
+                document.getElementById('mediaCategory').value = media.category;
+                document.getElementById('mediaUrl').value = media.media_url || '';
+                document.getElementById('mediaTags').value = media.tags || '';
+                document.getElementById('eventDate').value = media.event_date || '';
+            } else {
+                // Add mode
+                editingMediaId = null;
+                document.getElementById('modalTitle').textContent = 'Add IRC Media';
+                mediaForm.reset();
+            }
+        }
+
+        function closeModal() {
+            modal.style.display = 'none';
+            mediaForm.reset();
+            editingMediaId = null;
+        }
+
+        // Media form submission
+        mediaForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const formData = {
+                title: document.getElementById('mediaTitle').value,
+                description: document.getElementById('mediaDescription').value,
+                media_type: document.getElementById('mediaType').value,
+                media_url: document.getElementById('mediaUrl').value,
+                category: document.getElementById('mediaCategory').value,
+                tags: document.getElementById('mediaTags').value,
+                event_date: document.getElementById('eventDate').value
+            };
+            
+            try {
+                const url = editingMediaId 
+                    ? `/api/admin/irc-media/${editingMediaId}`
+                    : '/api/admin/irc-media';
+                
+                const method = editingMediaId ? 'PUT' : 'POST';
+                
+                const response = await fetch(url, {
+                    method: method,
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(formData)
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    closeModal();
+                    loadMedia();
+                } else {
+                    alert(result.error || 'Failed to save media item');
+                }
+            } catch (error) {
+                console.error('Error saving media:', error);
+                alert('Error saving media item');
+            }
+        });
+
+        async function loadMedia() {
+            const mediaList = document.getElementById('mediaList');
+            mediaList.innerHTML = '<p class="loading">Loading media...</p>';
+            
+            try {
+                const response = await fetch('/api/irc-media');
+                const data = await response.json();
+                
+                document.getElementById('totalMedia').textContent = data.media.length;
+                
+                if (data.media.length === 0) {
+                    mediaList.innerHTML = '<p class="no-contacts">No media items yet. Click "Add Media" to create one.</p>';
+                    return;
+                }
+                
+                mediaList.innerHTML = data.media.map(media => `
+                    <div class="media-card">
+                        <h3>${media.title}</h3>
+                        ${media.description ? `<p>${media.description}</p>` : ''}
+                        
+                        <div class="media-meta">
+                            <span class="media-badge">${media.media_type}</span>
+                            <span class="media-badge">${media.category}</span>
+                            ${media.event_date ? `<span class="media-badge">${new Date(media.event_date).toLocaleDateString()}</span>` : ''}
+                        </div>
+                        
+                        ${media.tags ? `<div class="media-tags">🏷️ ${media.tags}</div>` : ''}
+                        ${media.media_url ? `<div class="media-tags">🔗 <a href="${media.media_url}" target="_blank">View Media</a></div>` : ''}
+                        
+                        <div class="media-actions">
+                            <button class="btn-edit" onclick='editMedia(${JSON.stringify(media)})'>Edit</button>
+                            <button class="btn-delete" onclick="deleteMedia(${media.id})">Delete</button>
+                        </div>
+                        
+                        <div class="timestamp">
+                            Created: ${new Date(media.created_at).toLocaleString()}
+                        </div>
+                    </div>
+                `).join('');
+            } catch (error) {
+                console.error('Error loading media:', error);
+                mediaList.innerHTML = '<p class="loading">Error loading media. Please try again.</p>';
+            }
+        }
+
+        function editMedia(media) {
+            openModal(media);
+        }
+
+        async function deleteMedia(id) {
+            if (!confirm('Are you sure you want to delete this media item?')) {
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/admin/irc-media/${id}`, {
+                    method: 'DELETE'
+                });
+                
+                if (response.ok) {
+                    loadMedia();
+                } else {
+                    alert('Failed to delete media item');
+                }
+            } catch (error) {
+                console.error('Error deleting media:', error);
+                alert('Error deleting media item');
+            }
+        }
+    </script>
+</body>
+</html>

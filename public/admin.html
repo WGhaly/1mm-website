@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Contact Requests - Admin Panel</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+    <div class="admin-container">
+        <!-- Header -->
+        <header class="admin-header">
+            <div class="container">
+                <div class="header-top">
+                    <div>
+                        <h1>📧 Contact Requests</h1>
+                        <p id="welcomeText"></p>
+                    </div>
+                    <button id="logoutBtn" class="btn-logout">Logout</button>
+                </div>
+                <nav class="admin-nav">
+                    <a href="admin.html" class="admin-nav-link active">Contact Requests</a>
+                    <a href="admin-media.html" class="admin-nav-link">IRC Media</a>
+                </nav>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="admin-main">
+            <div class="container">
+                <div class="admin-stats">
+                    <div class="stat-card">
+                        <div class="stat-icon">📬</div>
+                        <div class="stat-info">
+                            <h3 id="totalContacts">0</h3>
+                            <p>Total Contact Requests</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="contacts-section">
+                    <div class="section-header">
+                        <h2>All Contact Requests</h2>
+                        <button id="refreshBtn" class="btn btn-secondary">
+                            <span>🔄</span> Refresh
+                        </button>
+                    </div>
+                    
+                    <div id="contactsList" class="contacts-list">
+                        <p class="loading">Loading contacts...</p>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // Check authentication before loading page
+        (async function() {
+            try {
+                const response = await fetch('/api/auth/check');
+                const data = await response.json();
+                
+                if (!data.authenticated) {
+                    window.location.href = '/login.html';
+                } else {
+                    document.getElementById('welcomeText').textContent = `Welcome, ${data.user.username}`;
+                }
+            } catch (error) {
+                console.error('Auth check error:', error);
+                window.location.href = '/login.html';
+            }
+        })();
+        
+        // Logout functionality
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('logoutBtn').addEventListener('click', async () => {
+                if (confirm('Are you sure you want to logout?')) {
+                    try {
+                        await fetch('/api/auth/logout', { method: 'POST' });
+                        window.location.href = '/login.html';
+                    } catch (error) {
+                        console.error('Logout error:', error);
+                        window.location.href = '/login.html';
+                    }
+                }
+            });
+        });
+    </script>
+    <script>
+        // Load contacts on page load
+        document.addEventListener('DOMContentLoaded', () => {
+            loadContacts();
+        });
+
+        // Refresh button
+        document.getElementById('refreshBtn').addEventListener('click', loadContacts);
+
+        async function loadContacts() {
+            const contactsList = document.getElementById('contactsList');
+            contactsList.innerHTML = '<p class="loading">Loading contacts...</p>';
+            
+            try {
+                const response = await fetch('/api/admin/contacts');
+                const data = await response.json();
+                
+                document.getElementById('totalContacts').textContent = data.contacts.length;
+                
+                if (data.contacts.length === 0) {
+                    contactsList.innerHTML = '<p class="no-contacts">No contact requests yet.</p>';
+                    return;
+                }
+                
+                contactsList.innerHTML = data.contacts.map(contact => `
+                    <div class="contact-card">
+                        <div class="contact-header">
+                            <div class="contact-info">
+                                <h3>${contact.name}</h3>
+                                <div class="contact-meta">
+                                    <span>📧 ${contact.email}</span>
+                                    ${contact.phone ? `<span>📱 ${contact.phone}</span>` : ''}
+                                    ${contact.organization ? `<span>🏢 ${contact.organization}</span>` : ''}
+                                </div>
+                                ${contact.category ? `<span class="category-badge">${contact.category}</span>` : ''}
+                            </div>
+                            <div class="contact-actions">
+                                <button class="btn-delete" onclick="deleteContact(${contact.id})">Delete</button>
+                            </div>
+                        </div>
+                        <div class="contact-message">
+                            <strong>Message:</strong>
+                            <p>${contact.message}</p>
+                        </div>
+                        <div class="timestamp">
+                            Received: ${new Date(contact.created_at).toLocaleString()}
+                        </div>
+                    </div>
+                `).join('');
+            } catch (error) {
+                console.error('Error loading contacts:', error);
+                contactsList.innerHTML = '<p class="loading">Error loading contacts. Please try again.</p>';
+            }
+        }
+
+        async function deleteContact(id) {
+            if (!confirm('Are you sure you want to delete this contact request?')) {
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/admin/contacts/${id}`, {
+                    method: 'DELETE'
+                });
+                
+                if (response.ok) {
+                    loadContacts();
+                } else {
+                    alert('Failed to delete contact request');
+                }
+            } catch (error) {
+                console.error('Error deleting contact:', error);
+                alert('Error deleting contact request');
+            }
+        }
+    </script>
+</body>
+</html>
